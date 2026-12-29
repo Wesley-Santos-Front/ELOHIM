@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../db.js";
 import jwt from "jsonwebtoken";
+import bscrypt from "bcrypt";
 
 // Função de login 
 export const login = async (req: Request, res: Response) => {
@@ -70,6 +71,38 @@ export const logout = async (req: Request, res: Response) => {
 
   res.json({ message: "Usuário deslogado" });
 };
+
+//função cadastro com hash
+export const senhaHash = async (req: Request, res: Response) => {
+  try{
+  const {
+      usuario, senha
+    } = req.body;
+
+    // 1. Validação dos campos obrigatórios do controller
+    if (!usuario || !senha) {
+       return res.status(400).json({
+        message: "Nome, e-mail e senha são obrigatórios.",
+      });
+    }
+
+    //hasheando senha
+    const hash = await bscrypt.hash(senha,10);
+
+    const cadasHash = await prisma.usuario.create({
+      data: {
+        usuario: usuario,
+        senha: hash
+      }
+    });
+
+    return  res.status(201).json({
+      message: "Usuário cadastrado com sucesso!", cadasHash
+    });
+    }catch(error){
+    return res.status(500).json({message: "Erro no servidor!"});
+    }
+}
 
 //função ping
 export const ping = async (req:Request, res: Response) => {
