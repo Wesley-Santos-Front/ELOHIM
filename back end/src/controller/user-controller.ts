@@ -2,25 +2,30 @@ import type { Request, Response } from "express";
 import { prisma } from "../db.js";
 import jwt from "jsonwebtoken";
 import bscrypt from "bcrypt";
+import { use } from "react";
 
-// Função de login 
+// Função de login
 export const login = async (req: Request, res: Response) => {
   try {
     const { user, password } = req.body;
 
     // Verifica se o utilizador preencheu os campos
     if (!user || !password) {
-      res.status(400).json({ message: "Usuário e senha obrigatórios!" });
-      return;
+      return res.status(400).json({ message: "Usuário e senha obrigatórios!" });
     }
 
     const usuario = await prisma.usuario.findFirst({
-      where: { usuario: user, senha: password }
+      where: { usuario: user },
     });
 
     if (!usuario) {
-      res.status(404).json({ message: "Usuário e/ou senha não encontrado!" });
-      return;
+      return res.status(401).json({ message: "Usuário e/ou senha inválidos!" });
+    }
+
+    // Corrigido: bcrypt (sem 's') e usuario.senha (objeto do Prisma)
+    const match = await bscrypt.compare(password, usuario.senha);
+    if (!match) {
+      return res.status(401).json({ message: "Usuário e/ou senha inválidos!" });
     }
 
     const usuarioVer = {
@@ -28,23 +33,29 @@ export const login = async (req: Request, res: Response) => {
     };
 
     if (!process.env.JWT_SECRET) {
-      res.status(500).json({ message: "Erro de configuração no servidor (JWT_SECRET ausente)." });
-      return;
+      return res
+        .status(500)
+        .json({ message: "Erro de configuração no servidor (JWT_SECRET ausente)." });
     }
 
-    const token = jwt.sign(usuarioVer, process.env.JWT_SECRET);
+    const token = jwt.sign(usuarioVer, process.env.JWT_SECRET, {
+      expiresIn: "5h",
+    });
 
     // Definição do cookie necessária para funcionamento Cross-Site (Vercel -> Render)
     res.cookie("usuario", token, {
       maxAge: 18000000, // 5 horas
       httpOnly: true,
-      secure: true,      // Obriga utilização de HTTPS
-      sameSite: "none",  // Permite o envio entre domínios diferentes
+      secure: true,     // Obriga utilização de HTTPS
+      sameSite: "none", // Permite o envio entre domínios diferentes
     });
 
-    res.json(usuarioVer);
+    return res.status(200).json(usuarioVer);
   } catch (error) {
-    res.status(500).json({ message: "Erro no servidor, tente novamente mais tarde!" });
+    console.error("Erro no login:", error);
+    return res
+      .status(500)
+      .json({ message: "Erro no servidor, tente novamente mais tarde!" });
   }
 };
 
