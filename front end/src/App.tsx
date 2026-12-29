@@ -35,7 +35,6 @@ useEffect(() => {
 }, [])
 
   return <Routes>
-    <span className="brand-sub">GESTÃO DE MEMBROS</span>
     <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
     <Route path="/" element={<PublicRoute><Navigate to="/login" replace /></PublicRoute>} />
     <Route path="/painel" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
