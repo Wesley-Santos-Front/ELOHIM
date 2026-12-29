@@ -87,7 +87,7 @@ export const senhaHash = async (req: Request, res: Response) => {
     }
 
     //hasheando senha
-    const hash = await bscrypt.hash(senha,10);
+    const hash = await bscrypt.hash(senha, 10);
 
     const cadasHash = await prisma.usuario.create({
       data: {
