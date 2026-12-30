@@ -34,7 +34,7 @@ export const lancamentos = async (req: Request, res: Response) => {
       ? new Date(`${String(data_lancamento).trim()}T12:00:00.000Z`)
       : new Date(data_lancamento);
 
-    const novoLancamento = await prisma.lancamentos.create({
+    const novoLancamento = await prisma.lancamento.create({
       data: {
         tipo: String(tipo).trim().toUpperCase(),
         valor: valorNum,
