@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import {prisma} from "../db.js";
+import { prisma } from "../db.js";
 
 export const lancamentos = async (req: Request, res: Response) => {
   try {
@@ -13,13 +13,18 @@ export const lancamentos = async (req: Request, res: Response) => {
       usuario_id
     } = req.body;
 
+    const valorNum = Number(valor);
+    const usuarioIdNum = Number(usuario_id);
+
     if (
       !tipo ||
-      !valor ||
-      !descricao ||
-      !categoria ||
+      !Number.isFinite(valorNum) ||
+      valorNum <= 0 ||
+      !descricao?.trim() ||
+      !categoria?.trim() ||
       !data_lancamento ||
-      !usuario_id
+      !Number.isInteger(usuarioIdNum) ||
+      usuarioIdNum <= 0
     ) {
       res.status(400).json({
         message: "Todas as informações obrigatórias são exigidas!"
@@ -27,15 +32,19 @@ export const lancamentos = async (req: Request, res: Response) => {
       return;
     }
 
+    const dataObj = /^\d{4}-\d{2}-\d{2}$/.test(String(data_lancamento).trim())
+      ? new Date(`${String(data_lancamento).trim()}T12:00:00.000Z`)
+      : new Date(data_lancamento);
+
     const novoLancamento = await prisma.lancamentos.create({
       data: {
-        tipo: tipo.trim(),
-        valor: Number(valor),
-        descricao: descricao.trim(),
+        tipo: String(tipo).trim().toUpperCase(),
+        valor: valorNum,
+        descricao: descricao.trim().toUpperCase(),
         categoria: categoria.trim(),
-        data_lancamento: new Date(data_lancamento),
-        observacoes: observacoes?.trim() || null,
-        usuario_id: Number(usuario_id),
+        data_lancamento: dataObj,
+        observacoes: observacoes?.trim().toUpperCase() || null,
+        usuario_id: usuarioIdNum,
       }
     });
 
