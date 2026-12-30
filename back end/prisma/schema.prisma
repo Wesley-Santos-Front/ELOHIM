@@ -46,6 +46,4 @@ model lancament {
   categoria       String   @db.VarChar(255)
   data_lancamento DateTime @db.Date
   observacoes     String?  @db.Text
-  usuario_id      Int
-  criado_em       DateTime @default(now()) @db.Timestamp(6)
 }

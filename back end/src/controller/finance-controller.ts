@@ -9,12 +9,10 @@ export const lancamentos = async (req: Request, res: Response) => {
       descricao,
       categoria,
       data_lancamento,
-      observacoes,
-      usuario_id
+      observacoes
     } = req.body;
 
     const valorNum = Number(valor);
-    const usuarioIdNum = Number(usuario_id);
 
     if (
       !tipo ||
@@ -41,8 +39,7 @@ export const lancamentos = async (req: Request, res: Response) => {
         descricao: descricao.trim().toUpperCase(),
         categoria: categoria.trim(),
         data_lancamento: dataObj,
-        observacoes: observacoes?.trim().toUpperCase() || null,
-        usuario_id: usuarioIdNum,
+        observacoes: observacoes,
       }
     });
 
