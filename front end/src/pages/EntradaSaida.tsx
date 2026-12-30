@@ -1,6 +1,6 @@
 import { PageHeader, Shell } from '../components/Shell';
 import { UserContext } from '../contexts/UserContext';
-import { useContext, useEffect, useState, FormEvent } from 'react';
+import { useContext, useEffect, useState, useCallback, FormEvent } from 'react';
 import toast from 'react-hot-toast';
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -9,20 +9,34 @@ interface Transacao {
   id: string | number;
   tipo: 'ENTRADA' | 'SAIDA';
   descricao: string;
-  valor: number;
+  valor: number | string;
   categoria: string;
   formaPagamento?: string;
-  data: string;
-  observacoes?: string;
+  data_lancamento: string;
+  observacoes?: string | null;
+}
+
+interface ResumoFinanceiro {
+  saldoAtual: number;
+  totalEntradasMes: number;
+  totalSaidasMes: number;
+  saldoPeriodo: number;
 }
 
 export default function NovaEntradaSaida() {
   const { userLog } = useContext(UserContext);
 
-  // Estados dos dados e busca
+  // Estados dos dados, resumo e filtros
   const [transacoes, setTransacoes] = useState<Transacao[]>([]);
+  const [resumo, setResumo] = useState<ResumoFinanceiro>({
+    saldoAtual: 0,
+    totalEntradasMes: 0,
+    totalSaidasMes: 0,
+    saldoPeriodo: 0,
+  });
   const [busca, setBusca] = useState('');
-  const [filtroPeriodo, setFiltroPeriodo] = useState('mes'); // 'mes' | 'todos'
+  const [filtroPeriodo, setFiltroPeriodo] = useState<'mes_atual' | 'todos'>('mes_atual');
+  const [loadingLista, setLoadingLista] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // Estados do formulário de lançamento
@@ -36,48 +50,69 @@ export default function NovaEntradaSaida() {
   });
   const [observacoes, setObservacoes] = useState('');
 
-  // Máscara de moeda brasileira (R$)
-const aplicarMascaraMoeda = (valor: string) => {
-  const numeros = valor.replace(/\D/g, '');
-
-  if (!numeros) return '';
-
-  return (Number(numeros) / 100).toLocaleString('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  });
-};
-
-  // 1. Busca transações do backend
-  /*
-  const getTransacoes = async () => {
-    try {
-
-
-      const response = await fetch(`${API_URL}/getLancamentos`, {
-        method: "GET",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        throw new Error("Erro ao carregar transações");
-      }
-
-      const data = await response.json();
-      setTransacoes(data);
-    } catch (error) {
-      console.error("Erro no fetch financeiro:", error);
-      // Fallback local caso o endpoint backend ainda não esteja pronto
-      // (Remova se preferir apenas exibir o erro)
-      console.log("Usando dados simulados temporariamente até endpoint estar ativo.");
-    }
+  const aplicarMascaraMoeda = (val: string) => {
+    const numeros = val.replace(/\D/g, '');
+    if (!numeros) return '';
+    return (Number(numeros) / 100).toLocaleString('pt-BR', {
+      style: 'currency',
+      currency: 'BRL',
+    });
   };
 
+  // 1. Busca transações + resumo já calculados no backend
+  const getTransacoes = useCallback(
+    async (buscaAtual = busca, periodoAtual = filtroPeriodo) => {
+      setLoadingLista(true);
+      try {
+        const params = new URLSearchParams({
+          periodo: periodoAtual,
+          page: '1',
+          limit: '50',
+        });
+
+        if (buscaAtual.trim()) {
+          params.set('busca', buscaAtual.trim());
+        }
+
+        const response = await fetch(`${API_URL}/getLancamentos?${params.toString()}`, {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+        });
+
+        if (!response.ok) {
+          throw new Error('Erro ao carregar transações');
+        }
+
+        const data = await response.json();
+        setTransacoes(Array.isArray(data.lancamentos) ? data.lancamentos : []);
+
+        if (data.resumo) {
+          setResumo({
+            saldoAtual: Number(data.resumo.saldoAtual ?? 0),
+            totalEntradasMes: Number(data.resumo.totalEntradasMes ?? 0),
+            totalSaidasMes: Number(data.resumo.totalSaidasMes ?? 0),
+            saldoPeriodo: Number(data.resumo.saldoPeriodo ?? 0),
+          });
+        }
+      } catch (error) {
+        console.error('Erro no fetch financeiro:', error);
+        toast.error('Não foi possível carregar os lançamentos.');
+      } finally {
+        setLoadingLista(false);
+      }
+    },
+    [busca, filtroPeriodo]
+  );
+
+  // Carrega ao trocar período e aplica debounce na busca
   useEffect(() => {
-    getTransacoes();
-  }, []);
-  */
+    const timer = setTimeout(() => {
+      getTransacoes(busca, filtroPeriodo);
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [busca, filtroPeriodo, getTransacoes]);
 
   // 2. Submeter novo lançamento
   const handleSubmit = async (event: FormEvent) => {
@@ -85,105 +120,67 @@ const aplicarMascaraMoeda = (valor: string) => {
 
     const valorNumerico = Number(valor.replace(/\D/g, '')) / 100;
 
-if (!valor || valorNumerico <= 0) {
-      toast.error("Insira um valor válido maior que zero.");
+    if (!valor || valorNumerico <= 0) {
+      toast.error('Insira um valor válido maior que zero.');
       return;
     }
 
     if (!descricao.trim()) {
-      toast.error("Insira uma descrição para o lançamento.");
+      toast.error('Insira uma descrição para o lançamento.');
       return;
     }
 
     setLoading(true);
 
-       const novoLancamento = {
-  tipo,
-  valor: valorNumerico,
-  descricao: descricao.trim(),
-  categoria,
-  data_lancamento: dataLancamento,
-  observacoes: observacoes.trim() || undefined,
-};
+    const novoLancamento = {
+      tipo,
+      valor: valorNumerico,
+      descricao: descricao.trim(),
+      categoria,
+      data_lancamento: dataLancamento,
+      observacoes: observacoes.trim() || undefined,
+    };
 
     try {
       const response = await fetch(`${API_URL}/postLancamentos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(novoLancamento),
-        credentials: "include",
+        credentials: 'include',
       });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || "Erro ao registrar lançamento");
+        throw new Error(errorData.message || 'Erro ao registrar lançamento');
       }
 
       toast.success(`${tipo === 'ENTRADA' ? 'Entrada' : 'Saída'} registrada com sucesso!`);
 
-      // Limpa campos mantendo a data de hoje e tipo
       setValor('');
       setDescricao('');
       setObservacoes('');
-      /*getTransacoes();*/
+
+      // Atualiza cards e tabela com o estado mais recente do banco
+      await getTransacoes(busca, filtroPeriodo);
     } catch (error: any) {
       console.error(error);
-      toast.error(error.message || "Erro ao conectar com o servidor.");
+      toast.error(error.message || 'Erro ao conectar com o servidor.');
     } finally {
       setLoading(false);
     }
   };
 
-  // 3. Filtragem de dados para a busca e exibição
-  const mesAtual = new Date().getMonth();
-  const anoAtual = new Date().getFullYear();
-
-  const transacoesFiltradas = transacoes.filter((item) => {
-    // Filtro de Busca por descrição ou categoria
-    const matchBusca =
-      item.descricao.toLowerCase().includes(busca.toLowerCase()) ||
-      item.categoria.toLowerCase().includes(busca.toLowerCase());
-
-    if (!matchBusca) return false;
-
-    // Filtro por Período
-    if (filtroPeriodo === 'mes') {
-      const dataItem = new Date(item.data);
-      return dataItem.getMonth() === mesAtual && dataItem.getFullYear() === anoAtual;
-    }
-
-    return true;
-  });
-
-  // 4. Cálculo das Métricas dos Cards
-  const totalEntradasMes = transacoes
-    .filter((item) => {
-      const d = new Date(item.data);
-      return item.tipo === 'ENTRADA' && d.getMonth() === mesAtual && d.getFullYear() === anoAtual;
-    })
-    .reduce((sum, item) => sum + item.valor, 0);
-
-  const totalSaidasMes = transacoes
-    .filter((item) => {
-      const d = new Date(item.data);
-      return item.tipo === 'SAIDA' && d.getMonth() === mesAtual && d.getFullYear() === anoAtual;
-    })
-    .reduce((sum, item) => sum + item.valor, 0);
-
-  const saldoAtual = totalEntradasMes - totalSaidasMes;
-
-  // Formatador de Moeda Brasileira
-  const formatarMoeda = (val: number) => {
-    return new Intl.NumberFormat('pt-BR', {
+  const formatarMoeda = (val: number | string) =>
+    new Intl.NumberFormat('pt-BR', {
       style: 'currency',
       currency: 'BRL',
-    }).format(val);
-  };
+    }).format(Number(val) || 0);
 
-  // Formatador de Data
   const formatarData = (dataStr: string) => {
     const data = new Date(dataStr);
-    return data.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+    return Number.isNaN(data.getTime())
+      ? dataStr
+      : data.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
   };
 
   return (
@@ -197,29 +194,28 @@ if (!valor || valorNumerico <= 0) {
           description="Cadastre dízimos, ofertas, doações ou despesas e acompanhe os lançamentos recentes."
         />
 
-        {/* Cards Financeiros no topo */}
+        {/* Cards Financeiros vindos do backend */}
         <div className="grid">
           <div className="card">
             <div className="card-label">SALDO ATUAL</div>
-            <div className={`card-value ${saldoAtual >= 0 ? 'text-gold' : 'text-danger'}`}>
-              {formatarMoeda(saldoAtual)}
+            <div className={`card-value ${resumo.saldoAtual >= 0 ? 'text-gold' : 'text-danger'}`}>
+              {formatarMoeda(resumo.saldoAtual)}
             </div>
           </div>
           <div className="card">
             <div className="card-label">TOTAL ENTRADAS (MÊS)</div>
             <div className="card-value text-success">
-              + {formatarMoeda(totalEntradasMes)}
+              + {formatarMoeda(resumo.totalEntradasMes)}
             </div>
           </div>
           <div className="card">
             <div className="card-label">TOTAL SAÍDAS (MÊS)</div>
             <div className="card-value text-danger">
-              - {formatarMoeda(totalSaidasMes)}
+              - {formatarMoeda(resumo.totalSaidasMes)}
             </div>
           </div>
         </div>
 
-        {/* Layout em duas colunas (Formulário à esquerda, Busca & Lista à direita) */}
         <div className="two-col">
           {/* Coluna 1: Formulário */}
           <div className="card">
@@ -228,7 +224,6 @@ if (!valor || valorNumerico <= 0) {
             </div>
 
             <form onSubmit={handleSubmit} className="finance-form">
-              {/* Seletor Tipo: Entrada / Saída */}
               <div className="toggle-group">
                 <button
                   type="button"
@@ -246,18 +241,17 @@ if (!valor || valorNumerico <= 0) {
                 </button>
               </div>
 
-              {/* Valor e Descrição */}
               <div className="form-row">
                 <div className="form-group">
                   <label htmlFor="valor">VALOR (R$)</label>
-                 <input
-  type="text"
-  id="valor"
-  value={valor}
-  onChange={(e) => setValor(aplicarMascaraMoeda(e.target.value))}
-  placeholder="R$ 0,00"
-  required
-/>
+                  <input
+                    type="text"
+                    id="valor"
+                    value={valor}
+                    onChange={(e) => setValor(aplicarMascaraMoeda(e.target.value))}
+                    placeholder="R$ 0,00"
+                    required
+                  />
                 </div>
 
                 <div className="form-group">
@@ -273,7 +267,6 @@ if (!valor || valorNumerico <= 0) {
                 </div>
               </div>
 
-              {/* Categoria, Data e Forma de Pagamento */}
               <div className="form-row-three">
                 <div className="form-group">
                   <label htmlFor="categoria">CATEGORIA</label>
@@ -315,7 +308,6 @@ if (!valor || valorNumerico <= 0) {
                 </div>
               </div>
 
-              {/* Observações */}
               <div className="form-group">
                 <label htmlFor="observacoes">OBSERVAÇÕES (OPCIONAL)</label>
                 <textarea
@@ -332,7 +324,7 @@ if (!valor || valorNumerico <= 0) {
                 className={`btn-submit ${tipo === 'ENTRADA' ? 'submit-entrada' : 'submit-saida'}`}
                 disabled={loading}
               >
-                {loading ? "Processando..." : `+ REGISTRAR ${tipo}`}
+                {loading ? 'Processando...' : `+ REGISTRAR ${tipo}`}
               </button>
             </form>
           </div>
@@ -351,16 +343,20 @@ if (!valor || valorNumerico <= 0) {
                 />
                 <select
                   value={filtroPeriodo}
-                  onChange={(e) => setFiltroPeriodo(e.target.value)}
+                  onChange={(e) =>
+                    setFiltroPeriodo(e.target.value as 'mes_atual' | 'todos')
+                  }
                   className="period-select"
                 >
-                  <option value="mes">Este Mês</option>
+                  <option value="mes_atual">Este Mês</option>
                   <option value="todos">Todos</option>
                 </select>
               </div>
             </div>
 
-            {transacoesFiltradas.length === 0 ? (
+            {loadingLista ? (
+              <div className="empty">Carregando lançamentos...</div>
+            ) : transacoes.length === 0 ? (
               <div className="empty">Nenhum lançamento encontrado.</div>
             ) : (
               <div className="table-wrapper" style={{ maxHeight: '420px', overflowY: 'auto' }}>
@@ -374,24 +370,34 @@ if (!valor || valorNumerico <= 0) {
                     </tr>
                   </thead>
                   <tbody>
-                    {transacoesFiltradas.map((item) => (
+                    {transacoes.map((item) => (
                       <tr key={item.id}>
                         <td>
                           <div className="desc-cell">
                             <span className="full-name">{item.descricao}</span>
-                            <span className="sub-detail">{item.categoria} • {item.formaPagamento}</span>
+                            <span className="sub-detail">
+                              {item.categoria}
+                              {item.formaPagamento ? ` • ${item.formaPagamento}` : ''}
+                            </span>
                           </div>
                         </td>
                         <td>
-                          <span className={`badge ${item.tipo === 'ENTRADA' ? 'badge-in' : 'badge-out'}`}>
+                          <span
+                            className={`badge ${
+                              item.tipo === 'ENTRADA' ? 'badge-in' : 'badge-out'
+                            }`}
+                          >
                             {item.tipo === 'ENTRADA' ? 'Entrada' : 'Saída'}
                           </span>
                         </td>
-                        <td style={{ textAlign: 'right', fontWeight: 'bold' }} className={item.tipo === 'ENTRADA' ? 'text-success' : 'text-danger'}>
+                        <td
+                          style={{ textAlign: 'right', fontWeight: 'bold' }}
+                          className={item.tipo === 'ENTRADA' ? 'text-success' : 'text-danger'}
+                        >
                           {item.tipo === 'ENTRADA' ? '+' : '-'} {formatarMoeda(item.valor)}
                         </td>
                         <td style={{ textAlign: 'right', opacity: 0.8 }}>
-                          {formatarData(item.data)}
+                          {formatarData(item.data_lancamento)}
                         </td>
                       </tr>
                     ))}
@@ -400,7 +406,7 @@ if (!valor || valorNumerico <= 0) {
               </div>
             )}
             <div className="table-footer">
-              <span>Mostrando {transacoesFiltradas.length} lançamentos</span>
+              <span>Mostrando {transacoes.length} lançamentos</span>
             </div>
           </div>
         </div>
