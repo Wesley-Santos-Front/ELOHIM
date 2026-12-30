@@ -2,6 +2,8 @@ import { PageHeader, Shell } from '../components/Shell';
 import { UserContext } from '../contexts/UserContext';
 import { useContext, useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -11,7 +13,6 @@ interface Transacao {
   descricao: string;
   valor: number | string;
   categoria: string;
-  formaPagamento?: string;
   data_lancamento: string;
   observacoes?: string | null;
 }
@@ -30,10 +31,75 @@ interface CategoriaResumo {
 
 type PeriodoFiltro = 'MES_ATUAL' | '30_DIAS' | 'ANO_ATUAL' | 'TODOS';
 
+const MESES_MAP: Record<string, number> = {
+  janeiro: 1,
+  jan: 1,
+  fevereiro: 2,
+  fev: 2,
+  marco: 3,
+  março: 3,
+  mar: 3,
+  abril: 4,
+  abr: 4,
+  maio: 5,
+  mai: 5,
+  junho: 6,
+  jun: 6,
+  julho: 7,
+  jul: 7,
+  agosto: 8,
+  ago: 8,
+  setembro: 9,
+  set: 9,
+  outubro: 10,
+  out: 10,
+  novembro: 11,
+  nov: 11,
+  dezembro: 12,
+  dez: 12,
+};
+
+function extrairFiltroMes(texto: string): { mes?: number; ano?: number } {
+  const limpo = texto
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+  if (!limpo) return {};
+
+  // Ex.: "09/2026" ou "9-2026"
+  const mesAnoBarra = limpo.match(/^(\d{1,2})[/-](\d{4})$/);
+  if (mesAnoBarra) {
+    const m = Number(mesAnoBarra[1]);
+    if (m >= 1 && m <= 12) return { mes: m, ano: Number(mesAnoBarra[2]) };
+  }
+
+  // Ex.: "2026-09"
+  const anoMes = limpo.match(/^(\d{4})[/-](\d{1,2})$/);
+  if (anoMes) {
+    const m = Number(anoMes[2]);
+    if (m >= 1 && m <= 12) return { mes: m, ano: Number(anoMes[1]) };
+  }
+
+  // Ex.: "setembro" ou "setembro 2026"
+  const partes = limpo.split(/\s+/);
+  for (const parte of partes) {
+    if (MESES_MAP[parte]) {
+      const anoMatch = limpo.match(/\b(19|20)\d{2}\b/);
+      return {
+        mes: MESES_MAP[parte],
+        ano: anoMatch ? Number(anoMatch[0]) : undefined,
+      };
+    }
+  }
+
+  return {};
+}
+
 export default function ExtratoFluxo() {
   const { userLog } = useContext(UserContext);
 
-  // Estados dos dados, resumo e carregamento
   const [transacoes, setTransacoes] = useState<Transacao[]>([]);
   const [resumo, setResumo] = useState<ResumoExtrato>({
     totalEntradas: 0,
@@ -45,25 +111,22 @@ export default function ExtratoFluxo() {
   const [totalItens, setTotalItens] = useState(0);
   const [totalPaginas, setTotalPaginas] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [gerandoPdf, setGerandoPdf] = useState(false);
 
-  // Estados dos filtros
   const [busca, setBusca] = useState('');
   const [filtroTipo, setFiltroTipo] = useState<'TODOS' | 'ENTRADA' | 'SAIDA'>('TODOS');
   const [filtroCategoria, setFiltroCategoria] = useState('TODAS');
   const [periodo, setPeriodo] = useState<PeriodoFiltro>('MES_ATUAL');
 
-  // Paginação
   const [paginaAtual, setPaginaAtual] = useState(1);
   const itensPorPagina = 6;
 
-  // Busca transações + resumo no backend com query params
-  const getTransacoes = useCallback(async () => {
-    setLoading(true);
-    try {
+  const montarQueryParams = useCallback(
+    (page: number, limit: number) => {
       const params = new URLSearchParams({
         periodo,
-        page: String(paginaAtual),
-        limit: String(itensPorPagina),
+        page: String(page),
+        limit: String(limit),
       });
 
       if (filtroTipo !== 'TODOS') {
@@ -72,9 +135,24 @@ export default function ExtratoFluxo() {
       if (filtroCategoria !== 'TODAS') {
         params.set('categoria', filtroCategoria);
       }
-      if (busca.trim()) {
+
+      const { mes, ano } = extrairFiltroMes(busca);
+      if (mes) {
+        params.set('mes', String(mes));
+        if (ano) params.set('ano', String(ano));
+      } else if (busca.trim()) {
         params.set('busca', busca.trim());
       }
+
+      return params;
+    },
+    [busca, filtroTipo, filtroCategoria, periodo]
+  );
+
+  const getTransacoes = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = montarQueryParams(paginaAtual, itensPorPagina);
 
       const response = await fetch(`${API_URL}/getLancamentos?${params.toString()}`, {
         method: 'GET',
@@ -87,11 +165,23 @@ export default function ExtratoFluxo() {
       }
 
       const data = await response.json();
-      const lista: Transacao[] = Array.isArray(data.lancamentos)
+      let lista: Transacao[] = Array.isArray(data.lancamentos)
         ? data.lancamentos
         : Array.isArray(data)
           ? data
           : [];
+
+      // Garantia local caso o backend ainda não trate `mes` na query
+      const { mes, ano } = extrairFiltroMes(busca);
+      if (mes) {
+        lista = lista.filter((item) => {
+          const d = new Date(item.data_lancamento);
+          if (Number.isNaN(d.getTime())) return false;
+          const bateMes = d.getUTCMonth() + 1 === mes;
+          const bateAno = ano ? d.getUTCFullYear() === ano : true;
+          return bateMes && bateAno;
+        });
+      }
 
       setTransacoes(lista);
 
@@ -99,8 +189,8 @@ export default function ExtratoFluxo() {
       const pagTotalPaginas = Number(
         data.paginacao?.totalPaginas ?? (Math.ceil(pagTotalItens / itensPorPagina) || 1)
       );
-      setTotalItens(pagTotalItens);
-      setTotalPaginas(Math.max(1, pagTotalPaginas));
+      setTotalItens(mes ? lista.length : pagTotalItens);
+      setTotalPaginas(mes ? Math.max(1, Math.ceil(lista.length / itensPorPagina)) : Math.max(1, pagTotalPaginas));
 
       if (Array.isArray(data.categoriasDisponiveis)) {
         setCategoriasOpcoes(data.categoriasDisponiveis);
@@ -122,7 +212,7 @@ export default function ExtratoFluxo() {
         setCategoriasApi(null);
       }
 
-      if (data.resumo) {
+      if (data.resumo && !mes) {
         const entradas = Number(
           data.resumo.totalEntradas ?? data.resumo.totalEntradasMes ?? 0
         );
@@ -152,14 +242,12 @@ export default function ExtratoFluxo() {
     } finally {
       setLoading(false);
     }
-  }, [busca, filtroTipo, filtroCategoria, periodo, paginaAtual]);
+  }, [montarQueryParams, paginaAtual, busca]);
 
-  // Resetar página quando os filtros mudam
   useEffect(() => {
     setPaginaAtual(1);
   }, [busca, filtroTipo, filtroCategoria, periodo]);
 
-  // Debounce na busca e disparo da consulta
   useEffect(() => {
     const timer = setTimeout(() => {
       getTransacoes();
@@ -181,7 +269,6 @@ export default function ExtratoFluxo() {
       : data.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
   };
 
-  // Fallback local de categorias apenas se o backend não enviar resumoCategorias
   const resumoCategoriasLocal = transacoes.reduce(
     (acc: { [key: string]: { total: number; tipo: 'ENTRADA' | 'SAIDA' } }, item) => {
       if (!acc[item.categoria]) {
@@ -205,9 +292,109 @@ export default function ExtratoFluxo() {
   const indiceInicial = (paginaAtual - 1) * itensPorPagina;
   const anoAtual = new Date().getFullYear();
 
-  const handleImprimir = () => {
-    toast.success('Preparando extrato para impressão...');
-    window.print();
+  // Gera PDF em duas colunas: Entradas (com total abaixo) e Saídas (valor diminuindo + total abaixo)
+  const handleImprimir = async () => {
+    setGerandoPdf(true);
+    toast.success('Gerando PDF do extrato...');
+
+    try {
+      const params = montarQueryParams(1, 1000);
+      const response = await fetch(`${API_URL}/getLancamentos?${params.toString()}`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+      });
+
+      let todosLancamentos: Transacao[] = transacoes;
+      if (response.ok) {
+        const data = await response.json();
+        todosLancamentos = Array.isArray(data.lancamentos) ? data.lancamentos : transacoes;
+      }
+
+      const { mes, ano } = extrairFiltroMes(busca);
+      if (mes) {
+        todosLancamentos = todosLancamentos.filter((item) => {
+          const d = new Date(item.data_lancamento);
+          if (Number.isNaN(d.getTime())) return false;
+          return d.getUTCMonth() + 1 === mes && (ano ? d.getUTCFullYear() === ano : true);
+        });
+      }
+
+      const entradas = todosLancamentos.filter((t) => t.tipo === 'ENTRADA');
+      const saidas = todosLancamentos
+        .filter((t) => t.tipo === 'SAIDA')
+        .sort((a, b) => (Number(b.valor) || 0) - (Number(a.valor) || 0));
+
+      const totalEntradasPdf = entradas.reduce((acc, t) => acc + (Number(t.valor) || 0), 0);
+      const totalSaidasPdf = saidas.reduce((acc, t) => acc + (Number(t.valor) || 0), 0);
+      const saldoLiquidoPdf = totalEntradasPdf - totalSaidasPdf;
+
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const margin = 12;
+      const colGap = 6;
+      const colWidth = (pageWidth - margin * 2 - colGap) / 2;
+
+      doc.setFontSize(15);
+      doc.text('Extrato & Fluxo de Caixa', margin, 16);
+      doc.setFontSize(9);
+      doc.text(
+        `Filtro: ${busca.trim() || periodo} | Gerado em: ${new Date().toLocaleDateString('pt-BR')}`,
+        margin,
+        22
+      );
+
+      const linhasEntradas = entradas.map((item) => [
+        formatarData(item.data_lancamento),
+        item.descricao,
+        formatarMoeda(item.valor),
+      ]);
+
+      const linhasSaidas = saidas.map((item) => [
+        formatarData(item.data_lancamento),
+        item.descricao,
+        `- ${formatarMoeda(item.valor)}`,
+      ]);
+
+      autoTable(doc, {
+        startY: 28,
+        margin: { left: margin, right: margin + colWidth + colGap },
+        tableWidth: colWidth,
+        head: [['Data', 'Entradas', 'Valor']],
+        body: linhasEntradas.length > 0 ? linhasEntradas : [['-', 'Sem entradas', 'R$ 0,00']],
+        foot: [['', 'Total Entradas', formatarMoeda(totalEntradasPdf)]],
+        styles: { fontSize: 8, cellPadding: 2 },
+        headStyles: { fillColor: [22, 101, 52] },
+        footStyles: { fillColor: [230, 244, 234], textColor: [22, 101, 52], fontStyle: 'bold' },
+      });
+
+      autoTable(doc, {
+        startY: 28,
+        margin: { left: margin + colWidth + colGap, right: margin },
+        tableWidth: colWidth,
+        head: [['Data', 'Saídas (maior p/ menor)', 'Valor']],
+        body: linhasSaidas.length > 0 ? linhasSaidas : [['-', 'Sem saídas', '- R$ 0,00']],
+        foot: [['', 'Total Saídas', `- ${formatarMoeda(totalSaidasPdf)}`]],
+        styles: { fontSize: 8, cellPadding: 2 },
+        headStyles: { fillColor: [153, 27, 27] },
+        footStyles: { fillColor: [254, 226, 226], textColor: [153, 27, 27], fontStyle: 'bold' },
+      });
+
+      const finalY = (doc as any).lastAutoTable?.finalY ?? 80;
+      doc.setFontSize(11);
+      doc.text(`Saldo Líquido: ${formatarMoeda(saldoLiquidoPdf)}`, margin, finalY + 12);
+
+      const nomeArquivo = busca.trim()
+        ? `extrato-${busca.trim().toLowerCase().replace(/\s+/g, '-')}.pdf`
+        : `extrato-${periodo.toLowerCase()}.pdf`;
+
+      doc.save(nomeArquivo);
+    } catch (error) {
+      console.error('Erro ao gerar PDF:', error);
+      toast.error('Não foi possível gerar o PDF.');
+    } finally {
+      setGerandoPdf(false);
+    }
   };
 
   return (
@@ -221,7 +408,6 @@ export default function ExtratoFluxo() {
           description="Consulte lançamentos históricos, dízimos, ofertas, despesas ministeriais e fluxo de caixa."
         />
 
-        {/* Três Cards no Topo */}
         <div className="grid">
           <div className="card">
             <div className="card-label">ENTRADAS NO PERÍODO</div>
@@ -243,14 +429,13 @@ export default function ExtratoFluxo() {
           </div>
         </div>
 
-        {/* Barra de Filtros */}
         <div className="card filter-card">
           <div className="filter-header">FILTRAR POR</div>
           <div className="filter-row">
             <div className="filter-group flex-2">
               <input
                 type="text"
-                placeholder="Buscar por descrição, obs..."
+                placeholder="Buscar por mês (ex: setembro), descrição, obs..."
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
                 className="filter-input"
@@ -300,15 +485,13 @@ export default function ExtratoFluxo() {
               </select>
             </div>
 
-            <button className="gold-button" onClick={handleImprimir}>
-              🖨️ IMPRIMIR EXTRATO
+            <button className="gold-button" onClick={handleImprimir} disabled={gerandoPdf}>
+              {gerandoPdf ? 'GERANDO PDF...' : '🖨️ IMPRIMIR EXTRATO'}
             </button>
           </div>
         </div>
 
-        {/* Conteúdo Principal em Duas Colunas */}
         <div className="two-col-uneven">
-          {/* Coluna Esquerda: Tabela de Lançamentos */}
           <div className="card table-card">
             <div className="card-head">
               <h2>Lançamentos Recentes ({totalItens})</h2>
@@ -329,7 +512,6 @@ export default function ExtratoFluxo() {
                         <th>DATA</th>
                         <th>DESCRIÇÃO</th>
                         <th>CATEGORIA</th>
-                        <th>FORMA</th>
                         <th style={{ textAlign: 'right' }}>VALOR</th>
                       </tr>
                     </thead>
@@ -348,7 +530,6 @@ export default function ExtratoFluxo() {
                             </div>
                           </td>
                           <td style={{ opacity: 0.8 }}>{item.categoria}</td>
-                          <td style={{ opacity: 0.7 }}>{item.formaPagamento || 'Pix'}</td>
                           <td
                             style={{ textAlign: 'right', fontWeight: 'bold', whiteSpace: 'nowrap' }}
                             className={item.tipo === 'ENTRADA' ? 'text-success' : 'text-danger'}
@@ -361,7 +542,6 @@ export default function ExtratoFluxo() {
                   </table>
                 </div>
 
-                {/* Paginação */}
                 <div className="pagination-bar">
                   <span>
                     Mostrando {indiceInicial + 1}-{Math.min(indiceInicial + transacoes.length, totalItens)} de{' '}
@@ -388,9 +568,7 @@ export default function ExtratoFluxo() {
             )}
           </div>
 
-          {/* Coluna Direita: Resumos por Categoria e Consolidado */}
           <div className="side-cards">
-            {/* Resumo por Categoria */}
             <div className="card">
               <div className="card-head">
                 <h2>Resumo por Categoria</h2>
@@ -424,7 +602,6 @@ export default function ExtratoFluxo() {
               )}
             </div>
 
-            {/* Fluxo de Caixa Consolidado */}
             <div className="card">
               <div className="card-head">
                 <h2>Fluxo de Caixa Consolidado</h2>
