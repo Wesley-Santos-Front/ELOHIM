@@ -75,7 +75,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <nav className="nav">
-          <span className="brand-sub">GESTÃO DE MEMBROS</span>
+          <span className="brand-sub">GESTÃO FINANCEIRA</span>
           {linksFinanceiro.map(([label, path]) => (
             <NavLink key={path} to={path}>{label}</NavLink>
           ))}
