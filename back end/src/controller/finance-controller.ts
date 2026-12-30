@@ -63,55 +63,87 @@ export const lancamentos = async (req: Request, res: Response) => {
 };
 
 
-//função que busca os lançamentos
-function getRangePeriodo(periodo?: string) {
+function getRangePeriodo(
+  periodo?: string,
+  mesParam?: string,
+  anoParam?: string
+) {
   const agora = new Date();
-  const ano = agora.getUTCFullYear();
-  const mes = agora.getUTCMonth(); // 0-indexed
+  const anoAtual = agora.getUTCFullYear();
+  const mesAtual = agora.getUTCMonth(); // 0-indexed
 
-  if (periodo === "todos") return null;
+  const mesNum = Number(mesParam);
+  const anoNum = Number(anoParam);
 
-  if (periodo === "mes_anterior") {
+  // Prioridade 1: filtro explícito por mês (ex.: "setembro" -> mes=9)
+  if (Number.isInteger(mesNum) && mesNum >= 1 && mesNum <= 12) {
+    const y = Number.isInteger(anoNum) && anoNum >= 1900 ? anoNum : anoAtual;
     return {
-      gte: new Date(Date.UTC(ano, mes - 1, 1)),
-      lt: new Date(Date.UTC(ano, mes, 1)),
+      gte: new Date(Date.UTC(y, mesNum - 1, 1)),
+      lt: new Date(Date.UTC(y, mesNum, 1)),
     };
   }
 
-  if (periodo && /^\d{4}-\d{2}$/.test(periodo)) {
-    const [y, m] = periodo.split("-").map(Number);
+  const p = String(periodo ?? "mes_atual").trim().toLowerCase();
+
+  if (p === "todos") return null;
+
+  if (p === "mes_anterior") {
+    return {
+      gte: new Date(Date.UTC(anoAtual, mesAtual - 1, 1)),
+      lt: new Date(Date.UTC(anoAtual, mesAtual, 1)),
+    };
+  }
+
+  if (p === "30_dias") {
+    const limite = new Date(agora);
+    limite.setUTCDate(agora.getUTCDate() - 30);
+    return { gte: limite };
+  }
+
+  if (p === "ano_atual") {
+    return {
+      gte: new Date(Date.UTC(anoAtual, 0, 1)),
+      lt: new Date(Date.UTC(anoAtual + 1, 0, 1)),
+    };
+  }
+
+  if (/^\d{4}-\d{2}$/.test(p)) {
+    const [y, m] = p.split("-").map(Number);
     return {
       gte: new Date(Date.UTC(y, m - 1, 1)),
       lt: new Date(Date.UTC(y, m, 1)),
     };
   }
 
-  // Padrão: Este Mês (UTC)
+  // Padrão: mes_atual (UTC)
   return {
-    gte: new Date(Date.UTC(ano, mes, 1)),
-    lt: new Date(Date.UTC(ano, mes + 1, 1)),
+    gte: new Date(Date.UTC(anoAtual, mesAtual, 1)),
+    lt: new Date(Date.UTC(anoAtual, mesAtual + 1, 1)),
   };
 }
 
 export const getLancamentos = async (req: Request, res: Response) => {
   try {
     const periodo = String(req.query.periodo ?? "mes_atual");
+    const mes = req.query.mes ? String(req.query.mes) : undefined;
+    const ano = req.query.ano ? String(req.query.ano) : undefined;
     const tipo = String(req.query.tipo ?? "").trim().toUpperCase();
+    const categoria = String(req.query.categoria ?? "").trim();
     const busca = String(req.query.busca ?? "").trim();
     const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+    const limit = Math.min(1000, Math.max(1, Number(req.query.limit) || 20));
 
-    const rangeData = getRangePeriodo(periodo);
+    const rangeData = getRangePeriodo(periodo, mes, ano);
 
-    // Base do período (usada nos cards do mês para não zerar entradas/saídas ao filtrar só a lista)
     const wherePeriodo: any = {
       ...(rangeData ? { data_lancamento: rangeData } : {}),
     };
 
-    // Filtro da lista (inclui tipo e busca textual)
     const whereLista: any = {
       ...wherePeriodo,
       ...(tipo === "ENTRADA" || tipo === "SAIDA" ? { tipo } : {}),
+      ...(categoria && categoria !== "TODAS" ? { categoria } : {}),
       ...(busca
         ? {
             OR: [
@@ -123,48 +155,66 @@ export const getLancamentos = async (req: Request, res: Response) => {
         : {}),
     };
 
-    const [lancamentos, totalItens, totaisPorTipo, saldoGeral] = await Promise.all([
-      prisma.lancament.findMany({
-        where: whereLista,
-        orderBy: [{ data_lancamento: "desc" }, { id: "desc" }],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      prisma.lancament.count({ where: whereLista }),
-      prisma.lancament.groupBy({
-        by: ["tipo"],
-        where: wherePeriodo,
-        _sum: { valor: true },
-      }),
-      prisma.lancament.groupBy({
-        by: ["tipo"],
-        _sum: { valor: true },
-      }),
-    ]);
+    const [lancamentos, totalItens, totaisPorTipo, saldoGeral, porCategoria] =
+      await Promise.all([
+        prisma.lancament.findMany({
+          where: whereLista,
+          orderBy: [{ data_lancamento: "desc" }, { id: "desc" }],
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        prisma.lancament.count({ where: whereLista }),
+        prisma.lancament.groupBy({
+          by: ["tipo"],
+          where: whereLista,
+          _sum: { valor: true },
+        }),
+        prisma.lancament.groupBy({
+          by: ["tipo"],
+          _sum: { valor: true },
+        }),
+        prisma.lancament.groupBy({
+          by: ["categoria", "tipo"],
+          where: whereLista,
+          _sum: { valor: true },
+        }),
+      ]);
 
-    const somaPeriodo = (t: "ENTRADA" | "SAIDA") =>
+    const somaLista = (t: "ENTRADA" | "SAIDA") =>
       Number(totaisPorTipo.find((r) => r.tipo === t)?._sum.valor ?? 0);
 
     const somaGeral = (t: "ENTRADA" | "SAIDA") =>
       Number(saldoGeral.find((r) => r.tipo === t)?._sum.valor ?? 0);
 
-    const totalEntradasMes = somaPeriodo("ENTRADA");
-    const totalSaidasMes = somaPeriodo("SAIDA");
+    const totalEntradas = somaLista("ENTRADA");
+    const totalSaidas = somaLista("SAIDA");
+    const saldoPeriodo = totalEntradas - totalSaidas;
     const saldoAtual = somaGeral("ENTRADA") - somaGeral("SAIDA");
+
+    const resumoCategorias = porCategoria
+      .map((r) => ({
+        nome: r.categoria,
+        tipo: r.tipo,
+        total: Number(r._sum.valor ?? 0),
+      }))
+      .sort((a, b) => b.total - a.total);
 
     res.status(200).json({
       lancamentos,
+      resumoCategorias,
       paginacao: {
         page,
         limit,
         totalItens,
-        totalPaginas: Math.ceil(totalItens / limit),
+        totalPaginas: Math.max(1, Math.ceil(totalItens / limit)),
       },
       resumo: {
         saldoAtual,
-        totalEntradasMes,
-        totalSaidasMes,
-        saldoPeriodo: totalEntradasMes - totalSaidasMes,
+        totalEntradasMes: totalEntradas,
+        totalSaidasMes: totalSaidas,
+        totalEntradas,
+        totalSaidas,
+        saldoPeriodo,
       },
     });
   } catch (error) {
