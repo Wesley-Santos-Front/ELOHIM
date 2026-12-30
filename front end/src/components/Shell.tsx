@@ -7,12 +7,17 @@ import toast from 'react-hot-toast';
 // Lê a variável do ambiente do Vite ou usa a URL base como fallback
 const API_URL = import.meta.env.VITE_API_URL;
 
-const links = [
+const linksMembros = [
   ['Painel', '/painel'],
   ['Membros', '/membros'],
   ['Novo Cadastro', '/novo-cadastro'],
   ['Aniversariantes', '/aniversariantes'],
   ['Carta de Recomendação', '/carta-recomendacao'],
+]
+
+const linksFinanceiro = [
+  ['Entrada / Saída', '/entrada_saida'],
+  ['Extrato / Fluxo', '/extrato'],
 ]
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -61,12 +66,23 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="brand-sub">MINISTÉRIO</span>
           </span>
         </Link>
+        <aside className="sidebar">
         <nav className="nav">
           <span className="brand-sub">GESTÃO DE MEMBROS</span>
-          {links.map(([label, path]) => (
+          {linksMembros.map(([label, path]) => (
             <NavLink key={path} to={path}>{label}</NavLink>
           ))}
         </nav>
+        </aside>
+
+         <aside className="sidebar">
+        <nav className="nav">
+          <span className="brand-sub">GESTÃO FINANCEIRA</span>
+          {linksFinanceiro.map(([label, path]) => (
+            <NavLink key={path} to={path}>{label}</NavLink>
+          ))}
+        </nav>
+        </aside>
         <button className="logout" onClick={() => handleLogout()} type="button">Sair</button>
       </aside>
       <main className="main">
