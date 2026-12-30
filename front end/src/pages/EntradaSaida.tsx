@@ -102,7 +102,6 @@ if (!valor || valorNumerico <= 0) {
   categoria,
   data_lancamento: dataLancamento,
   observacoes: observacoes.trim() || undefined,
-  usuario_id: userLog.id
 };
 
     try {
