@@ -34,7 +34,6 @@ export default function NovaEntradaSaida() {
     const hoje = new Date();
     return hoje.toISOString().split('T')[0];
   });
-  const [formaPagamento, setFormaPagamento] = useState('Pix');
   const [observacoes, setObservacoes] = useState('');
 
   // 1. Busca transações do backend
@@ -84,7 +83,6 @@ export default function NovaEntradaSaida() {
       descricao: descricao.trim(),
       categoria,
       data: new Date(dataLancamento).toISOString(),
-      formaPagamento,
       observacoes: observacoes.trim() || undefined,
     };
 
@@ -294,21 +292,6 @@ export default function NovaEntradaSaida() {
                     onChange={(e) => setDataLancamento(e.target.value)}
                     required
                   />
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="forma">FORMA</label>
-                  <select
-                    id="forma"
-                    value={formaPagamento}
-                    onChange={(e) => setFormaPagamento(e.target.value)}
-                  >
-                    <option value="Pix">Pix</option>
-                    <option value="Dinheiro">Dinheiro</option>
-                    <option value="Transferência">Transferência</option>
-                    <option value="Cartão">Cartão</option>
-                    <option value="Boleto">Boleto</option>
-                  </select>
                 </div>
               </div>
 
