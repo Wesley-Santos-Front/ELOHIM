@@ -6,6 +6,7 @@ import Members from './pages/Members'
 import NewMember from './pages/NewMember'
 import Recommendation from './pages/Recommendation'
 import EntradaSaida from './pages/EntradaSaida'
+import ExtratoFluxo from './pages/extrato'
 import { UserContext } from './contexts/UserContext'
 import { useContext, useEffect } from 'react'
 import PublicRoute from './components/PublicRoute'
@@ -46,5 +47,6 @@ useEffect(() => {
     <Route path='/editar-membro/:id' element={<PrivateRoute><EditMember/></PrivateRoute>} />
     <Route path='/membro/:id' element={<PrivateRoute><ViewMember/></PrivateRoute>} />
     <Route path='/entrada_saida' element={<PrivateRoute><EntradaSaida/></PrivateRoute>} />
+    <Route path= '/extrato' element={<PrivateRoute><ExtratoFluxo/></PrivateRoute>}/>
     </Routes>
 }
