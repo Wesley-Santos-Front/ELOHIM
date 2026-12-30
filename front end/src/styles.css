@@ -119,3 +119,161 @@ input, select { width: 100%; background: #121617; color: #e9e4da; border: 1px so
   height: 100%;
   object-fit: cover;     /* Preenche a esfera sem distorcer */
 }
+
+/* Estilos Financeiros Complementares */
+.text-gold { color: #d4af37; }
+.text-success { color: #2e7d32; }
+.text-danger { color: #d32f2f; }
+
+.toggle-group {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.toggle-btn {
+  flex: 1;
+  padding: 12px;
+  border-radius: 6px;
+  font-weight: bold;
+  font-size: 0.9rem;
+  border: 1px solid #2a2a2a;
+  background: #181818;
+  color: #888;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.toggle-btn.btn-entrada.active {
+  background: rgba(46, 125, 50, 0.2);
+  border-color: #2e7d32;
+  color: #4caf50;
+}
+
+.toggle-btn.btn-saida.active {
+  background: rgba(211, 47, 47, 0.2);
+  border-color: #d32f2f;
+  color: #ff5252;
+}
+
+.form-row, .form-row-three {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.form-row-three > .form-group {
+  flex: 1;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  margin-bottom: 16px;
+}
+
+.form-group label {
+  font-size: 0.75rem;
+  font-weight: bold;
+  color: #999;
+  letter-spacing: 0.05em;
+}
+
+.form-group input, .form-group select, .form-group textarea {
+  background: #141414;
+  border: 1px solid #2a2a2a;
+  color: #fff;
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+  border-color: #d4af37;
+}
+
+.btn-submit {
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-radius: 6px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.2s;
+  color: #fff;
+  font-size: 0.95rem;
+}
+
+.btn-submit.submit-entrada {
+  background: #2e7d32;
+}
+.btn-submit.submit-entrada:hover {
+  background: #388e3c;
+}
+
+.btn-submit.submit-saida {
+  background: #c62828;
+}
+.btn-submit.submit-saida:hover {
+  background: #d32f2f;
+}
+
+.filter-controls {
+  display: flex;
+  gap: 10px;
+}
+
+.search-input {
+  background: #141414;
+  border: 1px solid #2a2a2a;
+  color: #fff;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+.period-select {
+  background: #141414;
+  border: 1px solid #2a2a2a;
+  color: #fff;
+  padding: 6px;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+.desc-cell {
+  display: flex;
+  flex-direction: column;
+}
+
+.sub-detail {
+  font-size: 0.75rem;
+  color: #666;
+}
+
+.badge {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: bold;
+}
+
+.badge-in {
+  background: rgba(46, 125, 50, 0.15);
+  color: #4caf50;
+}
+
+.badge-out {
+  background: rgba(211, 47, 47, 0.15);
+  color: #ff5252;
+}
+
+.table-footer {
+  margin-top: 12px;
+  font-size: 0.75rem;
+  color: #666;
+  text-align: right;
+}
