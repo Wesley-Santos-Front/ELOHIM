@@ -428,7 +428,7 @@ export default function NovaEntradaSaida() {
                             className="btn-delete"
                             onClick={() => handleDelete(item.id)}
                           >
-                            Remover
+                            🗑️
                           </button>
                         </td>
                       </tr>
