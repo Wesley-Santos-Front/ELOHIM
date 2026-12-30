@@ -78,6 +78,14 @@ return;
 
 }
 
+if (response.status === 401) {
+
+setError("Usuário e/ou senha invalido!");
+
+return;
+
+}
+
 if (response.status === 200) {
 
 setError("");
