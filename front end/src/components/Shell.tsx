@@ -66,25 +66,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="brand-sub">MINISTÉRIO</span>
           </span>
         </Link>
-        <aside className="sidebar">
+        </aside>
         <nav className="nav">
           <span className="brand-sub">GESTÃO DE MEMBROS</span>
           {linksMembros.map(([label, path]) => (
             <NavLink key={path} to={path}>{label}</NavLink>
           ))}
         </nav>
-        </aside>
-
-         <aside className="sidebar">
         <nav className="nav">
           <span className="brand-sub">GESTÃO FINANCEIRA</span>
           {linksFinanceiro.map(([label, path]) => (
             <NavLink key={path} to={path}>{label}</NavLink>
           ))}
         </nav>
-        </aside>
         <button className="logout" onClick={() => handleLogout()} type="button">Sair</button>
-      </aside>
       <main className="main">
         <header className="topbar">SISTEMA MINISTERIAL</header>
         {children}
