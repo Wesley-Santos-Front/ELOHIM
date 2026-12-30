@@ -2,7 +2,7 @@ import {Router} from "express";
 import {auth, login, logout, ping, senhaHash} from "./controller/user-controller.js";
 import { memberPost, memberGet, memberDelete, memberUpdate } from "./controller/members-controller.js";
 import { authMiddleware } from "./middlewares/auth.js";
-import { lancamentos } from "./controller/finance-controller.js";
+import { getLancamentos, lancamentos } from "./controller/finance-controller.js";
 
 export const router = Router();
 
@@ -21,3 +21,4 @@ router.put("/editar/:id", authMiddleware, memberUpdate);
 
 //rotas de gestão financeira
 router.post("/postLancamentos", authMiddleware, lancamentos);
+router.get("/getLancamentos", authMiddleware, getLancamentos);
