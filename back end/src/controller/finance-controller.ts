@@ -22,8 +22,7 @@ export const lancamentos = async (req: Request, res: Response) => {
       valorNum <= 0 ||
       !descricao?.trim() ||
       !categoria?.trim() ||
-      !data_lancamento ||
-      !Number.isInteger(usuarioIdNum)
+      !data_lancamento 
     ) {
       res.status(400).json({
         message: "Todas as informações obrigatórias são exigidas!"

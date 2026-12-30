@@ -23,3 +23,4 @@ export type membersTypes = {
   databat: string;
   obs: string;  
 }
+
