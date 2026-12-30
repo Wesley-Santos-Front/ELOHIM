@@ -49,6 +49,7 @@ const aplicarMascaraMoeda = (valor: string) => {
 };
 
   // 1. Busca transações do backend
+  /*
   const getTransacoes = async () => {
     try {
 
@@ -76,6 +77,7 @@ const aplicarMascaraMoeda = (valor: string) => {
   useEffect(() => {
     getTransacoes();
   }, []);
+  */
 
   // 2. Submeter novo lançamento
   const handleSubmit = async (event: FormEvent) => {
@@ -123,7 +125,7 @@ if (!valor || valorNumerico <= 0) {
       setValor('');
       setDescricao('');
       setObservacoes('');
-      getTransacoes(); // Recarrega a listagem
+      /*getTransacoes();*/
     } catch (error: any) {
       console.error(error);
       toast.error(error.message || "Erro ao conectar com o servidor.");
