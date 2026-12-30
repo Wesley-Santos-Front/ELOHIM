@@ -36,6 +36,18 @@ export default function NovaEntradaSaida() {
   });
   const [observacoes, setObservacoes] = useState('');
 
+  // Máscara de moeda brasileira (R$)
+const aplicarMascaraMoeda = (valor: string) => {
+  const numeros = valor.replace(/\D/g, '');
+
+  if (!numeros) return '';
+
+  return (Number(numeros) / 100).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  });
+};
+
   // 1. Busca transações do backend
   const getTransacoes = async () => {
     try {
@@ -65,7 +77,9 @@ export default function NovaEntradaSaida() {
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
 
-    if (!valor || parseFloat(valor.replace(',', '.')) <= 0) {
+    const valorNumerico = Number(valor.replace(/\D/g, '')) / 100;
+
+if (!valor || valorNumerico <= 0) {
       toast.error("Insira um valor válido maior que zero.");
       return;
     }
@@ -79,7 +93,7 @@ export default function NovaEntradaSaida() {
 
     const novoLancamento = {
       tipo,
-      valor: parseFloat(valor.replace(',', '.')),
+      valor: valorNumerico,
       descricao: descricao.trim(),
       categoria,
       data: new Date(dataLancamento).toISOString(),
@@ -230,14 +244,14 @@ export default function NovaEntradaSaida() {
               <div className="form-row">
                 <div className="form-group">
                   <label htmlFor="valor">VALOR (R$)</label>
-                  <input
-                    type="text"
-                    id="valor"
-                    value={valor}
-                    onChange={(e) => setValor(e.target.value)}
-                    placeholder="0,00"
-                    required
-                  />
+                 <input
+  type="text"
+  id="valor"
+  value={valor}
+  onChange={(e) => setValor(aplicarMascaraMoeda(e.target.value))}
+  placeholder="R$ 0,00"
+  required
+/>
                 </div>
 
                 <div className="form-group">
