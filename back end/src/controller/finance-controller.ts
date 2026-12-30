@@ -15,8 +15,7 @@ export const lancamentos = async (req: Request, res: Response) => {
 
     if (
       !tipo ||
-      valor === undefined ||
-      valor === null ||
+      !valor ||
       !descricao ||
       !categoria ||
       !data_lancamento ||
