@@ -51,7 +51,11 @@ const aplicarMascaraMoeda = (valor: string) => {
   // 1. Busca transações do backend
   const getTransacoes = async () => {
     try {
-      const response = await fetch(`${API_URL}/financeiro/lancamentos`, {
+
+
+      const response = await fetch(`${API_URL}/getLancamentos`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
         credentials: "include",
       });
 
@@ -91,17 +95,18 @@ if (!valor || valorNumerico <= 0) {
 
     setLoading(true);
 
-    const novoLancamento = {
-      tipo,
-      valor: valorNumerico,
-      descricao: descricao.trim(),
-      categoria,
-      data: new Date(dataLancamento).toISOString(),
-      observacoes: observacoes.trim() || undefined,
-    };
+       const novoLancamento = {
+  tipo,
+  valor: valorNumerico,
+  descricao: descricao.trim(),
+  categoria,
+  data_lancamento: dataLancamento,
+  observacoes: observacoes.trim() || undefined,
+  usuario_id: userLog.id
+};
 
     try {
-      const response = await fetch(`${API_URL}/financeiro/lancamentos`, {
+      const response = await fetch(`${API_URL}/postLancamentos`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(novoLancamento),
