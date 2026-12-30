@@ -38,7 +38,7 @@ model usuario {
   usuario String
   senha   String
 }
-model lancamento {
+model lancament {
   id              Int      @id @default(autoincrement())
   tipo            String   @db.VarChar(10)
   valor           Decimal  @db.Decimal(12, 2)
