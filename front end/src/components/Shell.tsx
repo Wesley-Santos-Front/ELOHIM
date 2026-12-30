@@ -18,6 +18,7 @@ const linksMembros = [
 const linksFinanceiro = [
   ['Entrada / Saída', '/entrada_saida'],
   ['Extrato / Fluxo', '/extrato'],
+
 ]
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -66,20 +67,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="brand-sub">MINISTÉRIO</span>
           </span>
         </Link>
-        </aside>
         <nav className="nav">
           <span className="brand-sub">GESTÃO DE MEMBROS</span>
           {linksMembros.map(([label, path]) => (
             <NavLink key={path} to={path}>{label}</NavLink>
           ))}
         </nav>
+
         <nav className="nav">
-          <span className="brand-sub">GESTÃO FINANCEIRA</span>
+          <span className="brand-sub">GESTÃO DE MEMBROS</span>
           {linksFinanceiro.map(([label, path]) => (
             <NavLink key={path} to={path}>{label}</NavLink>
           ))}
         </nav>
         <button className="logout" onClick={() => handleLogout()} type="button">Sair</button>
+      </aside>
       <main className="main">
         <header className="topbar">SISTEMA MINISTERIAL</header>
         {children}
