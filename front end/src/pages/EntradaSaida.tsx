@@ -370,7 +370,6 @@ export default function NovaEntradaSaida() {
                   className="period-select"
                 >
                   <option value="mes_atual">Este Mês</option>
-                  <option value="todos">Todos</option>
                 </select>
               </div>
             </div>

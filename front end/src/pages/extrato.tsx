@@ -1,6 +1,6 @@
 import { PageHeader, Shell } from '../components/Shell';
 import { UserContext } from '../contexts/UserContext';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 
 const API_URL = import.meta.env.VITE_API_URL;
@@ -9,152 +9,204 @@ interface Transacao {
   id: string | number;
   tipo: 'ENTRADA' | 'SAIDA';
   descricao: string;
-  valor: number;
+  valor: number | string;
   categoria: string;
-  formaPagamento: string;
-  data: string;
-  observacoes?: string;
+  formaPagamento?: string;
+  data_lancamento: string;
+  observacoes?: string | null;
 }
+
+interface ResumoExtrato {
+  totalEntradas: number;
+  totalSaidas: number;
+  saldoPeriodo: number;
+}
+
+interface CategoriaResumo {
+  nome: string;
+  tipo: 'ENTRADA' | 'SAIDA';
+  total: number;
+}
+
+type PeriodoFiltro = 'MES_ATUAL' | '30_DIAS' | 'ANO_ATUAL' | 'TODOS';
 
 export default function ExtratoFluxo() {
   const { userLog } = useContext(UserContext);
 
-  // Estados dos dados e carregamento
+  // Estados dos dados, resumo e carregamento
   const [transacoes, setTransacoes] = useState<Transacao[]>([]);
+  const [resumo, setResumo] = useState<ResumoExtrato>({
+    totalEntradas: 0,
+    totalSaidas: 0,
+    saldoPeriodo: 0,
+  });
+  const [categoriasApi, setCategoriasApi] = useState<CategoriaResumo[] | null>(null);
+  const [categoriasOpcoes, setCategoriasOpcoes] = useState<string[]>([]);
+  const [totalItens, setTotalItens] = useState(0);
+  const [totalPaginas, setTotalPaginas] = useState(1);
   const [loading, setLoading] = useState(true);
 
   // Estados dos filtros
   const [busca, setBusca] = useState('');
   const [filtroTipo, setFiltroTipo] = useState<'TODOS' | 'ENTRADA' | 'SAIDA'>('TODOS');
   const [filtroCategoria, setFiltroCategoria] = useState('TODAS');
-  const [periodo, setPeriodo] = useState<'MES_ATUAL' | '30_DIAS' | 'ANO_ATUAL' | 'TODOS'>('MES_ATUAL');
+  const [periodo, setPeriodo] = useState<PeriodoFiltro>('MES_ATUAL');
 
   // Paginação
   const [paginaAtual, setPaginaAtual] = useState(1);
   const itensPorPagina = 6;
 
-  // Busca transações no backend
-  const getTransacoes = async () => {
+  // Busca transações + resumo no backend com query params
+  const getTransacoes = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetch(`${API_URL}/financeiro/lancamentos`, {
-        credentials: "include",
+      const params = new URLSearchParams({
+        periodo,
+        page: String(paginaAtual),
+        limit: String(itensPorPagina),
+      });
+
+      if (filtroTipo !== 'TODOS') {
+        params.set('tipo', filtroTipo);
+      }
+      if (filtroCategoria !== 'TODAS') {
+        params.set('categoria', filtroCategoria);
+      }
+      if (busca.trim()) {
+        params.set('busca', busca.trim());
+      }
+
+      const response = await fetch(`${API_URL}/getLancamentos?${params.toString()}`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
       });
 
       if (!response.ok) {
-        throw new Error("Erro ao carregar dados do extrato");
+        throw new Error('Erro ao carregar dados do extrato');
       }
 
       const data = await response.json();
-      setTransacoes(data);
+      const lista: Transacao[] = Array.isArray(data.lancamentos)
+        ? data.lancamentos
+        : Array.isArray(data)
+          ? data
+          : [];
+
+      setTransacoes(lista);
+
+      const pagTotalItens = Number(data.paginacao?.totalItens ?? lista.length);
+      const pagTotalPaginas = Number(
+        data.paginacao?.totalPaginas ?? (Math.ceil(pagTotalItens / itensPorPagina) || 1)
+      );
+      setTotalItens(pagTotalItens);
+      setTotalPaginas(Math.max(1, pagTotalPaginas));
+
+      if (Array.isArray(data.categoriasDisponiveis)) {
+        setCategoriasOpcoes(data.categoriasDisponiveis);
+      } else {
+        setCategoriasOpcoes((prev) =>
+          Array.from(new Set([...prev, ...lista.map((t) => t.categoria)])).sort()
+        );
+      }
+
+      if (Array.isArray(data.resumoCategorias)) {
+        setCategoriasApi(
+          data.resumoCategorias.map((c: any) => ({
+            nome: String(c.nome ?? c.categoria),
+            tipo: c.tipo === 'SAIDA' ? 'SAIDA' : 'ENTRADA',
+            total: Number(c.total ?? 0),
+          }))
+        );
+      } else {
+        setCategoriasApi(null);
+      }
+
+      if (data.resumo) {
+        const entradas = Number(
+          data.resumo.totalEntradas ?? data.resumo.totalEntradasMes ?? 0
+        );
+        const saidas = Number(
+          data.resumo.totalSaidas ?? data.resumo.totalSaidasMes ?? 0
+        );
+        const saldo = Number(
+          data.resumo.saldoPeriodo ?? data.resumo.saldoAtual ?? entradas - saidas
+        );
+        setResumo({ totalEntradas: entradas, totalSaidas: saidas, saldoPeriodo: saldo });
+      } else {
+        const entradas = lista
+          .filter((t) => t.tipo === 'ENTRADA')
+          .reduce((acc, t) => acc + (Number(t.valor) || 0), 0);
+        const saidas = lista
+          .filter((t) => t.tipo === 'SAIDA')
+          .reduce((acc, t) => acc + (Number(t.valor) || 0), 0);
+        setResumo({
+          totalEntradas: entradas,
+          totalSaidas: saidas,
+          saldoPeriodo: entradas - saidas,
+        });
+      }
     } catch (error) {
-      console.error("Erro ao buscar lançamentos:", error);
-      toast.error("Não foi possível carregar os lançamentos.");
+      console.error('Erro ao buscar lançamentos:', error);
+      toast.error('Não foi possível carregar os lançamentos.');
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    getTransacoes();
-  }, []);
+  }, [busca, filtroTipo, filtroCategoria, periodo, paginaAtual]);
 
   // Resetar página quando os filtros mudam
   useEffect(() => {
     setPaginaAtual(1);
   }, [busca, filtroTipo, filtroCategoria, periodo]);
 
-  // Formatação de Moeda Brasileira
-  const formatarMoeda = (val: number) => {
-    return new Intl.NumberFormat('pt-BR', {
+  // Debounce na busca e disparo da consulta
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      getTransacoes();
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [getTransacoes]);
+
+  const formatarMoeda = (val: number | string) =>
+    new Intl.NumberFormat('pt-BR', {
       style: 'currency',
       currency: 'BRL',
-    }).format(val);
-  };
+    }).format(Number(val) || 0);
 
-  // Formatação de Data (DD/MM/AAAA)
   const formatarData = (dataStr: string) => {
     const data = new Date(dataStr);
-    return data.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
+    return Number.isNaN(data.getTime())
+      ? dataStr
+      : data.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
   };
 
-  // 1. Filtragem dos Lançamentos
-  const hoje = new Date();
-  const mesAtual = hoje.getMonth();
-  const anoAtual = hoje.getFullYear();
+  // Fallback local de categorias apenas se o backend não enviar resumoCategorias
+  const resumoCategoriasLocal = transacoes.reduce(
+    (acc: { [key: string]: { total: number; tipo: 'ENTRADA' | 'SAIDA' } }, item) => {
+      if (!acc[item.categoria]) {
+        acc[item.categoria] = { total: 0, tipo: item.tipo };
+      }
+      acc[item.categoria].total += Number(item.valor) || 0;
+      return acc;
+    },
+    {}
+  );
 
-  const transacoesFiltradas = transacoes.filter((item) => {
-    const dataItem = new Date(item.data);
+  const listaCategorias: CategoriaResumo[] =
+    categoriasApi ??
+    Object.entries(resumoCategoriasLocal)
+      .map(([nome, info]) => ({ nome, ...info }))
+      .sort((a, b) => b.total - a.total);
 
-    // Filtro de Busca por texto
-    const termo = busca.toLowerCase();
-    const bateBusca =
-      item.descricao.toLowerCase().includes(termo) ||
-      item.categoria.toLowerCase().includes(termo) ||
-      (item.formaPagamento && item.formaPagamento.toLowerCase().includes(termo));
+  const maiorValorCategoria =
+    listaCategorias.length > 0 ? Math.max(...listaCategorias.map((c) => c.total)) : 1;
 
-    if (!bateBusca) return false;
-
-    // Filtro por Tipo
-    if (filtroTipo !== 'TODOS' && item.tipo !== filtroTipo) return false;
-
-    // Filtro por Categoria
-    if (filtroCategoria !== 'TODAS' && item.categoria !== filtroCategoria) return false;
-
-    // Filtro por Período
-    if (periodo === 'MES_ATUAL') {
-      return dataItem.getMonth() === mesAtual && dataItem.getFullYear() === anoAtual;
-    }
-    if (periodo === '30_DIAS') {
-      const limite30Dias = new Date();
-      limite30Dias.setDate(hoje.getDate() - 30);
-      return dataItem >= limite30Dias;
-    }
-    if (periodo === 'ANO_ATUAL') {
-      return dataItem.getFullYear() === anoAtual;
-    }
-
-    return true;
-  });
-
-  // 2. Cálculo dos Totais baseados no período selecionado
-  const totalEntradas = transacoesFiltradas
-    .filter((t) => t.tipo === 'ENTRADA')
-    .reduce((acc, t) => acc + t.valor, 0);
-
-  const totalSaidas = transacoesFiltradas
-    .filter((t) => t.tipo === 'SAIDA')
-    .reduce((acc, t) => acc + t.valor, 0);
-
-  const saldoPeriodo = totalEntradas - totalSaidas;
-
-  // 3. Paginação
-  const totalItens = transacoesFiltradas.length;
-  const totalPaginas = Math.ceil(totalItens / itensPorPagina) || 1;
   const indiceInicial = (paginaAtual - 1) * itensPorPagina;
-  const transacoesPaginadas = transacoesFiltradas.slice(indiceInicial, indiceInicial + itensPorPagina);
+  const anoAtual = new Date().getFullYear();
 
-  // 4. Resumo de Categorias (Cálculo dinâmico com barra de progresso)
-  const resumoCategorias = transacoesFiltradas.reduce((acc: { [key: string]: { total: number; tipo: 'ENTRADA' | 'SAIDA' } }, item) => {
-    if (!acc[item.categoria]) {
-      acc[item.categoria] = { total: 0, tipo: item.tipo };
-    }
-    acc[item.categoria].total += item.valor;
-    return acc;
-  }, {});
-
-  const listaCategorias = Object.entries(resumoCategorias)
-    .map(([nome, info]) => ({ nome, ...info }))
-    .sort((a, b) => b.total - a.total);
-
-  const maiorValorCategoria = listaCategorias.length > 0 ? Math.max(...listaCategorias.map(c => c.total)) : 1;
-
-  // Lista de categorias para o <select>
-  const categoriasUnicas = Array.from(new Set(transacoes.map((t) => t.categoria))).sort();
-
-  // Função para Impressão
   const handleImprimir = () => {
-    toast.success("Preparando extrato para impressão...");
+    toast.success('Preparando extrato para impressão...');
     window.print();
   };
 
@@ -174,19 +226,19 @@ export default function ExtratoFluxo() {
           <div className="card">
             <div className="card-label">ENTRADAS NO PERÍODO</div>
             <div className="card-value text-success">
-              + {formatarMoeda(totalEntradas)}
+              + {formatarMoeda(resumo.totalEntradas)}
             </div>
           </div>
           <div className="card">
             <div className="card-label">SAÍDAS NO PERÍODO</div>
             <div className="card-value text-danger">
-              - {formatarMoeda(totalSaidas)}
+              - {formatarMoeda(resumo.totalSaidas)}
             </div>
           </div>
           <div className="card">
             <div className="card-label">SALDO DO PERÍODO</div>
-            <div className={`card-value ${saldoPeriodo >= 0 ? 'text-gold' : 'text-danger'}`}>
-              {formatarMoeda(saldoPeriodo)}
+            <div className={`card-value ${resumo.saldoPeriodo >= 0 ? 'text-gold' : 'text-danger'}`}>
+              {formatarMoeda(resumo.saldoPeriodo)}
             </div>
           </div>
         </div>
@@ -209,7 +261,7 @@ export default function ExtratoFluxo() {
               <label className="sr-only">Tipo</label>
               <select
                 value={filtroTipo}
-                onChange={(e) => setFiltroTipo(e.target.value as any)}
+                onChange={(e) => setFiltroTipo(e.target.value as 'TODOS' | 'ENTRADA' | 'SAIDA')}
                 className="filter-select"
               >
                 <option value="TODOS">Todos os lançamentos</option>
@@ -226,8 +278,10 @@ export default function ExtratoFluxo() {
                 className="filter-select"
               >
                 <option value="TODAS">Todas as categorias</option>
-                {categoriasUnicas.map((cat) => (
-                  <option key={cat} value={cat}>{cat}</option>
+                {categoriasOpcoes.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
                 ))}
               </select>
             </div>
@@ -236,10 +290,10 @@ export default function ExtratoFluxo() {
               <label className="sr-only">Período</label>
               <select
                 value={periodo}
-                onChange={(e) => setPeriodo(e.target.value as any)}
+                onChange={(e) => setPeriodo(e.target.value as PeriodoFiltro)}
                 className="filter-select"
               >
-                <option value="MES_ATUAL">Este Mês (Dezembro/2026)</option>
+                <option value="MES_ATUAL">Este Mês (Dezembro/{anoAtual})</option>
                 <option value="30_DIAS">Últimos 30 Dias</option>
                 <option value="ANO_ATUAL">Este Ano ({anoAtual})</option>
                 <option value="TODOS">Todo o Histórico</option>
@@ -262,8 +316,10 @@ export default function ExtratoFluxo() {
 
             {loading ? (
               <div className="empty">Carregando lançamentos...</div>
-            ) : totalItens === 0 ? (
-              <div className="empty">Nenhum lançamento encontrado para os filtros selecionados.</div>
+            ) : totalItens === 0 || transacoes.length === 0 ? (
+              <div className="empty">
+                Nenhum lançamento encontrado para os filtros selecionados.
+              </div>
             ) : (
               <>
                 <div className="table-wrapper">
@@ -278,18 +334,23 @@ export default function ExtratoFluxo() {
                       </tr>
                     </thead>
                     <tbody>
-                      {transacoesPaginadas.map((item) => (
+                      {transacoes.map((item) => (
                         <tr key={item.id}>
                           <td style={{ opacity: 0.8, whiteSpace: 'nowrap' }}>
-                            {formatarData(item.data)}
+                            {formatarData(item.data_lancamento)}
                           </td>
                           <td>
-                            <span className="full-name">{item.descricao}</span>
+                            <div className="desc-cell">
+                              <span className="full-name">{item.descricao}</span>
+                              {item.observacoes && (
+                                <span className="sub-detail">{item.observacoes}</span>
+                              )}
+                            </div>
                           </td>
                           <td style={{ opacity: 0.8 }}>{item.categoria}</td>
                           <td style={{ opacity: 0.7 }}>{item.formaPagamento || 'Pix'}</td>
                           <td
-                            style={{ textAlign: 'right', fontWeight: 'bold' }}
+                            style={{ textAlign: 'right', fontWeight: 'bold', whiteSpace: 'nowrap' }}
                             className={item.tipo === 'ENTRADA' ? 'text-success' : 'text-danger'}
                           >
                             {item.tipo === 'ENTRADA' ? '+' : '-'} {formatarMoeda(item.valor)}
@@ -303,18 +364,19 @@ export default function ExtratoFluxo() {
                 {/* Paginação */}
                 <div className="pagination-bar">
                   <span>
-                    Mostrando {indiceInicial + 1}-{Math.min(indiceInicial + itensPorPagina, totalItens)} de {totalItens} lançamentos • Página {paginaAtual} de {totalPaginas}
+                    Mostrando {indiceInicial + 1}-{Math.min(indiceInicial + transacoes.length, totalItens)} de{' '}
+                    {totalItens} lançamentos • Página {paginaAtual} de {totalPaginas}
                   </span>
                   <div className="pagination-buttons">
                     <button
-                      onClick={() => setPaginaAtual(p => Math.max(p - 1, 1))}
+                      onClick={() => setPaginaAtual((p) => Math.max(p - 1, 1))}
                       disabled={paginaAtual === 1}
                       className="nav-btn"
                     >
                       Anterior
                     </button>
                     <button
-                      onClick={() => setPaginaAtual(p => Math.min(p + 1, totalPaginas))}
+                      onClick={() => setPaginaAtual((p) => Math.min(p + 1, totalPaginas))}
                       disabled={paginaAtual === totalPaginas}
                       className="nav-btn"
                     >
@@ -349,7 +411,9 @@ export default function ExtratoFluxo() {
                         </div>
                         <div className="progress-bg">
                           <div
-                            className={`progress-fill ${c.tipo === 'ENTRADA' ? 'bg-success' : 'bg-danger'}`}
+                            className={`progress-fill ${
+                              c.tipo === 'ENTRADA' ? 'bg-success' : 'bg-danger'
+                            }`}
                             style={{ width: `${percentual}%` }}
                           />
                         </div>
@@ -368,17 +432,17 @@ export default function ExtratoFluxo() {
               <div className="consolidated-list">
                 <div className="consolidated-row">
                   <span>Total Entradas</span>
-                  <span className="text-success">+ {formatarMoeda(totalEntradas)}</span>
+                  <span className="text-success">+ {formatarMoeda(resumo.totalEntradas)}</span>
                 </div>
                 <div className="consolidated-row">
                   <span>Total Saídas</span>
-                  <span className="text-danger">- {formatarMoeda(totalSaidas)}</span>
+                  <span className="text-danger">- {formatarMoeda(resumo.totalSaidas)}</span>
                 </div>
                 <div className="consolidated-divider" />
                 <div className="consolidated-row total-row">
                   <span>Saldo Líquido</span>
-                  <span className={saldoPeriodo >= 0 ? 'text-gold' : 'text-danger'}>
-                    {formatarMoeda(saldoPeriodo)}
+                  <span className={resumo.saldoPeriodo >= 0 ? 'text-gold' : 'text-danger'}>
+                    {formatarMoeda(resumo.saldoPeriodo)}
                   </span>
                 </div>
               </div>
