@@ -170,7 +170,7 @@ export default function NovaEntradaSaida() {
     }
   };
 
-  // 3. Remover lançamento (mesmo padrão do handleDelete de Members)
+  // 3. Remover lançamento
   const handleDelete = async (id: string | number) => {
     if (!confirm('Tem certeza que deseja remover este lançamento?')) return;
 
@@ -182,7 +182,6 @@ export default function NovaEntradaSaida() {
 
       if (response.ok) {
         toast.success('Lançamento removido com sucesso!');
-        // Recarrega lista e cards de resumo direto do backend
         await getTransacoes(busca, filtroPeriodo);
       } else {
         toast.error('Erro ao remover lançamento.');
@@ -351,7 +350,7 @@ export default function NovaEntradaSaida() {
             </form>
           </div>
 
-          {/* Coluna 2: Busca & Últimos Lançamentos */}
+          {/* Coluna 2: Busca & Últimos Lançamentos (compacta) */}
           <div className="card">
             <div className="card-head">
               <h2>Buscar & Últimos Lançamentos</h2>
@@ -381,51 +380,70 @@ export default function NovaEntradaSaida() {
             ) : transacoes.length === 0 ? (
               <div className="empty">Nenhum lançamento encontrado.</div>
             ) : (
-              <div className="table-wrapper" style={{ maxHeight: '420px', overflowY: 'auto' }}>
-                <table className="pro-table">
+              <div
+                className="table-wrapper"
+                style={{ maxHeight: '280px', overflowY: 'auto', overflowX: 'auto' }}
+              >
+                <table className="pro-table" style={{ fontSize: '0.82rem' }}>
                   <thead>
                     <tr>
-                      <th>DESCRIÇÃO</th>
-                      <th>TIPO</th>
-                      <th style={{ textAlign: 'right' }}>VALOR</th>
-                      <th style={{ textAlign: 'right' }}>DATA</th>
-                      <th style={{ textAlign: 'right' }}>AÇÃO</th>
+                      <th style={{ padding: '6px 8px' }}>DESCRIÇÃO</th>
+                      <th style={{ padding: '6px 8px' }}>TIPO</th>
+                      <th style={{ padding: '6px 8px', textAlign: 'right' }}>VALOR</th>
+                      <th style={{ padding: '6px 8px', textAlign: 'right' }}>DATA</th>
+                      <th style={{ padding: '6px 8px', textAlign: 'right' }}>AÇÃO</th>
                     </tr>
                   </thead>
                   <tbody>
                     {transacoes.map((item) => (
                       <tr key={item.id}>
-                        <td>
+                        <td style={{ padding: '6px 8px' }}>
                           <div className="desc-cell">
-                            <span className="full-name">{item.descricao}</span>
-                            <span className="sub-detail">
+                            <span className="full-name" style={{ fontSize: '0.84rem' }}>
+                              {item.descricao}
+                            </span>
+                            <span className="sub-detail" style={{ fontSize: '0.72rem' }}>
                               {item.categoria}
                               {item.formaPagamento ? ` • ${item.formaPagamento}` : ''}
                             </span>
                           </div>
                         </td>
-                        <td>
+                        <td style={{ padding: '6px 8px' }}>
                           <span
                             className={`badge ${
                               item.tipo === 'ENTRADA' ? 'badge-in' : 'badge-out'
                             }`}
+                            style={{ padding: '2px 6px', fontSize: '0.72rem' }}
                           >
                             {item.tipo === 'ENTRADA' ? 'Entrada' : 'Saída'}
                           </span>
                         </td>
                         <td
-                          style={{ textAlign: 'right', fontWeight: 'bold' }}
+                          style={{
+                            padding: '6px 8px',
+                            textAlign: 'right',
+                            fontWeight: 'bold',
+                            whiteSpace: 'nowrap',
+                          }}
                           className={item.tipo === 'ENTRADA' ? 'text-success' : 'text-danger'}
                         >
                           {item.tipo === 'ENTRADA' ? '+' : '-'} {formatarMoeda(item.valor)}
                         </td>
-                        <td style={{ textAlign: 'right', opacity: 0.8 }}>
+                        <td
+                          style={{
+                            padding: '6px 8px',
+                            textAlign: 'right',
+                            opacity: 0.8,
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
                           {formatarData(item.data_lancamento)}
                         </td>
-                        <td style={{ textAlign: 'right' }}>
+                        <td style={{ padding: '6px 8px', textAlign: 'right' }}>
                           <button
                             type="button"
                             className="btn-delete"
+                            style={{ padding: '3px 8px', fontSize: '0.72rem' }}
                             onClick={() => handleDelete(item.id)}
                           >
                             🗑️
