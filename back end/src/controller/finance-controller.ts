@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../db.js";
 
+//função para lançamentos financeiros
 export const lancamentos = async (req: Request, res: Response) => {
   try {
     const {
@@ -171,3 +172,41 @@ export const getLancamentos = async (req: Request, res: Response) => {
     res.status(500).json({ message: "Erro ao buscar lançamentos." });
   }
 };
+
+//função para deletar lançamento financeiro
+export const deleteLancamento = async (req: Request, res: Response) => {
+  try{
+    const {id} = req.params;
+
+    if(!id){
+      res.status(400).json({message: "Lançamento não encontrado!"});
+      return;
+    }
+
+    //Convertemos para number 
+    const numberId = Number(id);
+
+    const verLanc = await prisma.lancament.findUnique({
+      where: {id: numberId
+      }
+    });
+    if(!verLanc){
+      res.status(400).json({message: "Lançamento não encontrado!"});
+      return;
+    }
+
+    //execulta a deleção
+    await prisma.lancament.delete({
+      where: {id: numberId}
+    });
+
+    //retorna resposta de sucesso
+    res.status(200).json({message: "Lançamento excluído com sucesso!"});
+
+  }catch(error: any) {
+    console.error("Erro ao excluír lançamento: ", error);
+    res.status(500).json({message: "Erro no servidor, tente novamente mais tarde!"});
+    return;
+
+  }
+}

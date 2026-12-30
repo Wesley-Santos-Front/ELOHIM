@@ -170,6 +170,28 @@ export default function NovaEntradaSaida() {
     }
   };
 
+  // 3. Remover lançamento (mesmo padrão do handleDelete de Members)
+  const handleDelete = async (id: string | number) => {
+    if (!confirm('Tem certeza que deseja remover este lançamento?')) return;
+
+    try {
+      const response = await fetch(`${API_URL}/deleteLancamento/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        toast.success('Lançamento removido com sucesso!');
+        // Recarrega lista e cards de resumo direto do backend
+        await getTransacoes(busca, filtroPeriodo);
+      } else {
+        toast.error('Erro ao remover lançamento.');
+      }
+    } catch (error) {
+      toast.error('Erro de conexão ao remover lançamento.');
+    }
+  };
+
   const formatarMoeda = (val: number | string) =>
     new Intl.NumberFormat('pt-BR', {
       style: 'currency',
@@ -367,6 +389,7 @@ export default function NovaEntradaSaida() {
                       <th>TIPO</th>
                       <th style={{ textAlign: 'right' }}>VALOR</th>
                       <th style={{ textAlign: 'right' }}>DATA</th>
+                      <th style={{ textAlign: 'right' }}>AÇÃO</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -398,6 +421,15 @@ export default function NovaEntradaSaida() {
                         </td>
                         <td style={{ textAlign: 'right', opacity: 0.8 }}>
                           {formatarData(item.data_lancamento)}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <button
+                            type="button"
+                            className="btn-delete"
+                            onClick={() => handleDelete(item.id)}
+                          >
+                            Remover
+                          </button>
                         </td>
                       </tr>
                     ))}
