@@ -12,7 +12,7 @@ import toast from 'react-hot-toast';
 
 // Lê a variável do ambiente do Vite ou usa a URL base como fallback
 
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = "/api";
 
 
 

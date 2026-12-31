@@ -5,7 +5,7 @@ import { useContext, useEffect, useState } from 'react';
 import { membersTypes } from '../types/Member';
 
 // Lê a variável do ambiente do Vite ou usa a URL base como fallback
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = "/api";
 
 export default function Dashboard() {
   const { userLog } = useContext(UserContext);

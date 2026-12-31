@@ -2,7 +2,7 @@ import { createContext, ReactNode, useState, useEffect } from "react";
 import type { UserContextType } from "../types/User";
 
 // Variable com fallback caso o .env do Vite não esteja carregado
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = "/api";
 
 export const UserContext = createContext<any>({
   userLog: null,

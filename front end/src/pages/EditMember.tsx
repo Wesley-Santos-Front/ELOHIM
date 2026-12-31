@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast'; 
 
 // Lê a variável do ambiente do Vite ou usa a URL base como fallback
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = "/api";
 
 export default function EditMember() {
   const { id } = useParams(); // 1. Resgata o id da URL (/editar-membro/:id)

@@ -19,7 +19,7 @@ export default function App() {
   
 
 const handleAuthUser = async () =>{
-  const response = await fetch("https://elohim-sogr.onrender.com/me", {
+  const response = await fetch("/api/me", {
     credentials: "include",
   });
   if(response.status !== 200){
